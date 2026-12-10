@@ -11,7 +11,8 @@ const games=[
 {name:'City Life',genre:'Roleplay',players:'6.8K',color:'#4c9fca',kind:'city'},
 {name:'Dungeon Quest',genre:'Adventure',players:'4.1K',color:'#a95e79',kind:'dungeon'},
 {name:'Speed Legends',genre:'Racing',players:'3.5K',color:'#449a7f',kind:'race'},
-{name:'Build Your World',genre:'Building',players:'2.9K',color:'#b9824b',kind:'build'}
+{name:'Build Your World',genre:'Building',players:'2.9K',color:'#b9824b',kind:'build'},
+{name: 'BLOCKVERSE Playground', genre: 'Adventure', players: '1', color: '#70a96b', kind: 'playground'}
 ];
 const items=[
 {name:'Classic Cap',price:0,emoji:'🧢',type:'Hats'},{name:'Golden Crown',price:350,emoji:'👑',type:'Hats'},
@@ -46,7 +47,15 @@ const platform=new THREE.Mesh(new THREE.CylinderGeometry(1.55,1.7,.18,48),mat('#
 let dragging=false,lastX=0;canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(dragging){avatar.rotation.y+=(e.clientX-lastX)*.012;lastX=e.clientX}});canvas.addEventListener('pointerup',()=>dragging=false);canvas.addEventListener('pointercancel',()=>dragging=false);
 renderer.setAnimationLoop(()=>{if(!dragging)avatar.rotation.y+=.002;const t=performance.now()*.001;avatar.position.y=Math.sin(t*1.7)*.045;renderer.render(scene,camera)})}
 function gameCard(g){return `<article class="game-card"><canvas class="game-canvas" data-game="${g.kind}" style="--game-color:${g.color}"></canvas><div class="game-info"><h4>${g.name}</h4><p>${g.genre} · ${g.players} playing</p><button onclick="window.demoLaunch('${g.name}')">▶ Play</button></div></article>`}
-window.demoLaunch=name=>toast(`Launching ${name} — demo preview only.`);
+
+window.demoLaunch = name => {
+  if (name === 'BLOCKVERSE Playground') {
+    go('Playground');
+    return;
+  }
+
+  toast(`Launching ${name} — demo preview only.`);
+};
 function inventoryRows(){return state.owned.map(n=>{const i=items.find(x=>x.name===n)||{emoji:'🎁'};return `<div class="inventory-row"><span class="inventory-icon">${i.emoji}</span><strong>${esc(n)}</strong><button class="${state.equipped===n?'secondary':'outline'}" onclick="window.equipItem('${n}')">${state.equipped===n?'Equipped':'Equip'}</button></div>`}).join('')}
 window.equipItem=n=>{state.equipped=n;save();render();toast(`Equipped ${n}`)};
 window.buyItem=name=>{const i=items.find(x=>x.name===name);if(!i||state.owned.includes(name))return;if(state.balance<i.price){toast('Not enough Blocks!');return}state.balance-=i.price;state.owned.push(name);save();render();toast(`Purchased ${name}!`)};
