@@ -197,7 +197,9 @@ function createPlayground(){
   const keys={};
   let velocityY=0,onGround=true,crouching=false,walk=0;
   const radius=.43;
-  let cameraYaw=0,cameraPitch=.22,cameraDistance=9.5;
+  let cameraYaw=0,cameraYawTarget=0,cameraPitch=.22,cameraPitchTarget=.22,cameraDistance=9.5,cameraDistanceTarget=9.5;
+  let horizontalVelocity=new THREE.Vector2(0,0);
+  let facingTarget=0;
   let draggingCamera=false,lastPointerX=0,lastPointerY=0;
   let previous=performance.now();
 
@@ -233,6 +235,7 @@ function createPlayground(){
   const pointerDown=e=>{
     if(e.button!==0)return;
     draggingCamera=true;
+    canvas.style.cursor='grabbing';
     lastPointerX=e.clientX;
     lastPointerY=e.clientY;
     canvas.setPointerCapture?.(e.pointerId);
@@ -243,13 +246,13 @@ function createPlayground(){
     const dy=e.clientY-lastPointerY;
     lastPointerX=e.clientX;
     lastPointerY=e.clientY;
-    cameraYaw-=dx*.006;
-    cameraPitch=THREE.MathUtils.clamp(cameraPitch+dy*.004,-.15,.85);
+    cameraYawTarget-=dx*.005;
+    cameraPitchTarget=THREE.MathUtils.clamp(cameraPitchTarget+dy*.0035,-.12,.82);
   };
-  const pointerUp=()=>{draggingCamera=false};
+  const pointerUp=()=>{draggingCamera=false;canvas.style.cursor='grab'};
   const wheel=e=>{
     e.preventDefault();
-    cameraDistance=THREE.MathUtils.clamp(cameraDistance+e.deltaY*.012,4.5,17);
+    cameraDistanceTarget=THREE.MathUtils.clamp(cameraDistanceTarget+e.deltaY*.01,4.5,17);
   };
   const contextMenu=e=>e.preventDefault();
   canvas.addEventListener('pointerdown',pointerDown);
@@ -259,6 +262,7 @@ function createPlayground(){
   canvas.addEventListener('wheel',wheel,{passive:false});
   canvas.addEventListener('contextmenu',contextMenu);
   canvas.style.touchAction='none';
+  canvas.style.cursor='grab';
 
   // Resolve horizontal movement separately on each axis for reliable wall sliding.
   function blockedAt(x,z){
@@ -292,22 +296,38 @@ function createPlayground(){
     const crouch=keys.KeyC||keys.ControlLeft||keys.ControlRight;
     crouching=!!crouch;
 
-    const speed=crouching?3:7.2;
-    let dx=(right?1:0)-(left?1:0);
-    let dz=(back?1:0)-(forward?1:0);
-    const len=Math.hypot(dx,dz)||1;
-    dx/=len;
-    dz/=len;
+    const speed=crouching?3.0:7.2;
+    let inputX=(right?1:0)-(left?1:0);
+    let inputZ=(back?1:0)-(forward?1:0);
+    const inputLength=Math.hypot(inputX,inputZ)||1;
+    inputX/=inputLength;
+    inputZ/=inputLength;
 
-    // Movement direction follows the camera's horizontal facing direction.
-    const moveX=dx*Math.cos(cameraYaw)-dz*Math.sin(cameraYaw);
-    const moveZ=dx*Math.sin(cameraYaw)+dz*Math.cos(cameraYaw);
-    moveWithCollision(moveX*speed*dt,moveZ*speed*dt);
+    // Smoothly ease the camera toward the user's requested orbit and zoom.
+    const cameraEase=1-Math.exp(-dt*12);
+    cameraYaw=THREE.MathUtils.lerp(cameraYaw,cameraYawTarget,cameraEase);
+    cameraPitch=THREE.MathUtils.lerp(cameraPitch,cameraPitchTarget,cameraEase);
+    cameraDistance=THREE.MathUtils.lerp(cameraDistance,cameraDistanceTarget,1-Math.exp(-dt*10));
 
-    if(Math.abs(dx)+Math.abs(dz)>.01){
-      avatar.rotation.y=Math.atan2(moveX,moveZ);
-      walk+=dt*10;
-    }else walk=0;
+    // Roblox-style camera-relative movement: W always moves in the direction
+    // the camera looks, including after orbiting around the character.
+    // The camera's forward vector is (-sin(yaw), -cos(yaw)).
+    const desiredX=inputX*Math.cos(cameraYaw)+inputZ*Math.sin(cameraYaw);
+    const desiredZ=-inputX*Math.sin(cameraYaw)+inputZ*Math.cos(cameraYaw);
+    const acceleration= inputLength>0 ? 34 : 42;
+    const velocityBlend=1-Math.exp(-acceleration*dt);
+    horizontalVelocity.x=THREE.MathUtils.lerp(horizontalVelocity.x,desiredX*speed,velocityBlend);
+    horizontalVelocity.y=THREE.MathUtils.lerp(horizontalVelocity.y,desiredZ*speed,velocityBlend);
+    moveWithCollision(horizontalVelocity.x*dt,horizontalVelocity.y*dt);
+
+    if(inputLength>0){
+      facingTarget=Math.atan2(desiredX,desiredZ);
+      let angleDelta=((facingTarget-avatar.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;
+      avatar.rotation.y+=angleDelta*(1-Math.exp(-dt*14));
+      walk+=dt*(crouching?6:11);
+    }else{
+      walk=0;
+    }
 
     const oldY=avatar.position.y;
     velocityY-=22*dt;
@@ -356,7 +376,7 @@ function createPlayground(){
       avatar.position.y+1.15+Math.sin(cameraPitch)*cameraDistance,
       avatar.position.z+Math.cos(cameraYaw)*horizontalDistance
     );
-    camera.position.lerp(desired,Math.min(1,dt*9));
+    camera.position.lerp(desired,1-Math.exp(-dt*10));
     camera.lookAt(target);
     renderer.render(scene,camera);
   };
