@@ -77,43 +77,324 @@ document.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('clic
 function addHeroScene(){const canvas=$('#heroScene');if(!canvas)return;const {renderer,scene,camera}=sceneBase(canvas,'#302d58',6);camera.position.set(0,1.8,6);camera.lookAt(0,1,0);const orb=new THREE.Mesh(new THREE.IcosahedronGeometry(1.1,1),mat('#9c8bff'));orb.position.y=1;orb.castShadow=true;scene.add(orb);for(let i=0;i<3;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(1.5+i*.18,.035,8,80),new THREE.MeshStandardMaterial({color:['#f5cf6a','#83d9d2','#d5b8ff'][i],metalness:.4,roughness:.3}));ring.rotation.set(.8+i*.5,.3+i*.4,.5);scene.add(ring)}renderer.setAnimationLoop(()=>{orb.rotation.y+=.006;orb.rotation.x+=.002;scene.rotation.y=Math.sin(performance.now()*.0003)*.12;renderer.render(scene,camera)})}
 
 function createPlayground(){
- const canvas=$('#playgroundScene'); if(!canvas)return;
- const renderer=new THREE.WebGLRenderer({canvas,antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(canvas.clientWidth,canvas.clientHeight,false); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.outputColorSpace=THREE.SRGBColorSpace;
- const scene=new THREE.Scene(); scene.background=new THREE.Color('#9bc8e8'); scene.fog=new THREE.Fog('#9bc8e8',35,95);
- const camera=new THREE.PerspectiveCamera(65,canvas.clientWidth/canvas.clientHeight,.1,180);
- scene.add(new THREE.HemisphereLight(0xe4f3ff,0x59634f,2.1)); const sun=new THREE.DirectionalLight(0xffffff,2.3);sun.position.set(-18,32,14);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;scene.add(sun);
- const material=c=>new THREE.MeshStandardMaterial({color:c,roughness:.88});
- const ground=new THREE.Mesh(new THREE.PlaneGeometry(110,110),material('#70a96b'));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
- const road=new THREE.Mesh(new THREE.PlaneGeometry(12,75),material('#4d5361'));road.rotation.x=-Math.PI/2;road.position.set(0,.015,-5);scene.add(road);
- for(let z=-40;z<35;z+=7){const dash=new THREE.Mesh(new THREE.PlaneGeometry(.22,3),material('#f6e5a5'));dash.rotation.x=-Math.PI/2;dash.position.set(0,.03,z);scene.add(dash)}
- const grid=new THREE.GridHelper(100,50,'#ffffff','#ffffff');grid.position.y=.025;grid.material.transparent=true;grid.material.opacity=.13;scene.add(grid);
- function block(w,h,d,x,y,z,color){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material(color));o.position.set(x,y+h/2,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
- // Small test town: colorful buildings, trees, benches and platforms.
- const buildings=[[-16,6,-14, '#e8a56f'],[-17,8,2,'#8e9edb'],[16,7,-13,'#d7c17d'],[18,9,7,'#d88b9d'],[-24,5,20,'#8db8a2'],[25,6,23,'#b49bd8']];
- buildings.forEach(([x,h,z,c])=>{block(9,h,9,x,h?0:0,z,c);block(9.3,.5,9.3,x,h,z,'#4d5361');for(let y=2;y<h-1;y+=2)for(let dx of [-2,2]){const win=new THREE.Mesh(new THREE.BoxGeometry(1,.9,.08),material('#bce4f2'));win.position.set(x+dx,y,z+4.56);scene.add(win)}});
- for(const [x,z] of [[-10,-24],[-25,-5],[12,-25],[28,-2],[-29,27],[12,30],[28,31]]){const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.28,.38,2,8),material('#79543b'));trunk.position.set(x,1,z);trunk.castShadow=true;scene.add(trunk);const crown=new THREE.Mesh(new THREE.SphereGeometry(1.45,12,10),material('#438b61'));crown.position.set(x,3,z);crown.castShadow=true;scene.add(crown)}
- // Jumpable test platforms and low obstacles.
- const platforms=[];platforms.push(block(5,1,5,-8,.0,8,'#d8a74e'));platforms.push(block(4,2,4,0,.0,14,'#8d7ce0'));platforms.push(block(5,.7,5,8,.0,8,'#e28b9b'));platforms.push(block(2,1.1,2,-5,.0,-3,'#e9d47b'));
- const avatar=new THREE.Group();scene.add(avatar);const skin=material('#efbd91'),shirt=material(state.bodyColor||'#8069ed'),pants=material('#35466d'),dark=material('#242638');
- function limb(w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;avatar.add(o);return o}
- limb(.72,.72,.58,skin,0,2.35,0);limb(.75,.12,.62,dark,0,2.73,0);limb(.82,.88,.48,shirt,0,1.55,0);const leftArm=limb(.23,.82,.25,skin,-.55,1.57,0),rightArm=limb(.23,.82,.25,skin,.55,1.57,0);const leftLeg=limb(.29,.82,.34,pants,-.2,.7,0),rightLeg=limb(.29,.82,.34,pants,.2,.7,0);
- const keys={};let velocityY=0,onGround=true,crouching=false;const radius=.43;let yaw=0;let previous=performance.now();
- const keyDown=e=>{if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();keys[e.code]=true;if(e.code==='Space'&&onGround){velocityY=9.2;onGround=false}};
- const keyUp=e=>{keys[e.code]=false};window.addEventListener('keydown',keyDown);window.addEventListener('keyup',keyUp);
- const buttons=document.querySelectorAll('[data-move]');buttons.forEach(b=>{const code=b.dataset.move;const down=e=>{e.preventDefault();keys[code]=true;if(code==='Space'&&onGround){velocityY=9.2;onGround=false}};const up=e=>{e.preventDefault();keys[code]=false};b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointerleave',up);b.addEventListener('pointercancel',up)});
- let walk=0;const clock=()=>{const now=performance.now(),dt=Math.min((now-previous)/1000,.04);previous=now;
- const forward=keys.KeyW||keys.ArrowUp,back=keys.KeyS||keys.ArrowDown,left=keys.KeyA||keys.ArrowLeft,right=keys.KeyD||keys.ArrowRight;
- const crouch=keys.KeyC||keys.ControlLeft||keys.ControlRight;crouching=!!crouch;const speed=crouching?3.0:7.2;let dx=(right?1:0)-(left?1:0),dz=(back?1:0)-(forward?1:0);const len=Math.hypot(dx,dz)||1;dx/=len;dz/=len;
- // Camera-relative movement, with the camera looking from behind the character.
- const moveX=dx*Math.cos(yaw)-dz*Math.sin(yaw),moveZ=dx*Math.sin(yaw)+dz*Math.cos(yaw);avatar.position.x+=moveX*speed*dt;avatar.position.z+=moveZ*speed*dt;avatar.position.x=THREE.MathUtils.clamp(avatar.position.x,-43,43);avatar.position.z=THREE.MathUtils.clamp(avatar.position.z,-43,43);
- if(Math.abs(dx)+Math.abs(dz)>.01){avatar.rotation.y=Math.atan2(moveX,moveZ);walk+=dt*10}else walk=0;
- const oldY=avatar.position.y;velocityY-=22*dt;avatar.position.y+=velocityY*dt;let landed=false;if(velocityY<=0){for(const platform of platforms){const top=platform.position.y+platform.geometry.parameters.height/2;const px=platform.position.x,pz=platform.position.z;if(Math.abs(avatar.position.x-px)<platform.geometry.parameters.width/2+.25&&Math.abs(avatar.position.z-pz)<platform.geometry.parameters.depth/2+.25&&oldY>=top-.04&&avatar.position.y<=top){avatar.position.y=top;velocityY=0;onGround=true;landed=true;break}}}if(!landed&&avatar.position.y<=0){avatar.position.y=0;velocityY=0;onGround=true}else if(!landed&&avatar.position.y>0)onGround=false
- avatar.scale.y=THREE.MathUtils.lerp(avatar.scale.y,crouching?.68:1,Math.min(1,dt*12));leftArm.rotation.x=Math.sin(walk)*.55;rightArm.rotation.x=-Math.sin(walk)*.55;leftLeg.rotation.x=-Math.sin(walk)*.48;rightLeg.rotation.x=Math.sin(walk)*.48;
- const target=new THREE.Vector3(avatar.position.x,avatar.position.y+1.15,avatar.position.z);const desired=new THREE.Vector3(avatar.position.x,avatar.position.y+5.2,avatar.position.z+9.5);camera.position.lerp(desired,.09);camera.lookAt(target);renderer.render(scene,camera);};
- renderer.setAnimationLoop(clock);activeRenderers.push(renderer);
- const resize=()=>{if(!canvas.isConnected)return;const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()};window.addEventListener('resize',resize);
- // Clean up listeners when leaving the playground.
- const originalDispose=renderer.dispose.bind(renderer);renderer.dispose=()=>{window.removeEventListener('keydown',keyDown);window.removeEventListener('keyup',keyUp);window.removeEventListener('resize',resize);buttons.forEach(b=>{});originalDispose()};
+  const canvas=$('#playgroundScene'); if(!canvas)return;
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace=THREE.SRGBColorSpace;
+
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color('#9bc8e8');
+  scene.fog=new THREE.Fog('#9bc8e8',35,95);
+  const camera=new THREE.PerspectiveCamera(65,canvas.clientWidth/canvas.clientHeight,.1,180);
+
+  scene.add(new THREE.HemisphereLight(0xe4f3ff,0x59634f,2.1));
+  const sun=new THREE.DirectionalLight(0xffffff,2.3);
+  sun.position.set(-18,32,14);
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.camera.left=-45;
+  sun.shadow.camera.right=45;
+  sun.shadow.camera.top=45;
+  sun.shadow.camera.bottom=-45;
+  scene.add(sun);
+
+  const material=c=>new THREE.MeshStandardMaterial({color:c,roughness:.88});
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(110,110),material('#70a96b'));
+  ground.rotation.x=-Math.PI/2;
+  ground.receiveShadow=true;
+  scene.add(ground);
+
+  const road=new THREE.Mesh(new THREE.PlaneGeometry(12,75),material('#4d5361'));
+  road.rotation.x=-Math.PI/2;
+  road.position.set(0,.015,-5);
+  scene.add(road);
+  for(let z=-40;z<35;z+=7){
+    const dash=new THREE.Mesh(new THREE.PlaneGeometry(.22,3),material('#f6e5a5'));
+    dash.rotation.x=-Math.PI/2;
+    dash.position.set(0,.03,z);
+    scene.add(dash);
+  }
+  const grid=new THREE.GridHelper(100,50,'#ffffff','#ffffff');
+  grid.position.y=.025;
+  grid.material.transparent=true;
+  grid.material.opacity=.13;
+  scene.add(grid);
+
+  // Solid building geometry and matching invisible collision boxes.
+  const buildingColliders=[];
+  function block(w,h,d,x,y,z,color,collidable=false){
+    const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material(color));
+    o.position.set(x,y+h/2,z);
+    o.castShadow=true;
+    o.receiveShadow=true;
+    scene.add(o);
+    if(collidable) buildingColliders.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
+    return o;
+  }
+
+  const buildings=[
+    [-16,6,-14,'#e8a56f'],
+    [-17,8,2,'#8e9edb'],
+    [16,7,-13,'#d7c17d'],
+    [18,9,7,'#d88b9d'],
+    [-24,5,20,'#8db8a2'],
+    [25,6,23,'#b49bd8']
+  ];
+  buildings.forEach(([x,h,z,c])=>{
+    block(9,h,9,x,0,z,c,true);
+    block(9.3,.5,9.3,x,h,z,'#4d5361');
+    for(let y=2;y<h-1;y+=2){
+      for(const dx of [-2,2]){
+        const win=new THREE.Mesh(new THREE.BoxGeometry(1,.9,.08),material('#bce4f2'));
+        win.position.set(x+dx,y,z+4.56);
+        scene.add(win);
+      }
+    }
+  });
+
+  // Trees also have simple trunk collision so they cannot be walked through.
+  const treeColliders=[];
+  for(const [x,z] of [[-10,-24],[-25,-5],[12,-25],[28,-2],[-29,27],[12,30],[28,31]]){
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.28,.38,2,8),material('#79543b'));
+    trunk.position.set(x,1,z);
+    trunk.castShadow=true;
+    scene.add(trunk);
+    const crown=new THREE.Mesh(new THREE.SphereGeometry(1.45,12,10),material('#438b61'));
+    crown.position.set(x,3,z);
+    crown.castShadow=true;
+    scene.add(crown);
+    treeColliders.push({x,z,r:.58});
+  }
+
+  // Raised platforms can be landed on from above.
+  const platforms=[];
+  platforms.push(block(5,1,5,-8,0,8,'#d8a74e'));
+  platforms.push(block(4,2,4,0,0,14,'#8d7ce0'));
+  platforms.push(block(5,.7,5,8,0,8,'#e28b9b'));
+  platforms.push(block(2,1.1,2,-5,0,-3,'#e9d47b'));
+
+  const avatar=new THREE.Group();
+  scene.add(avatar);
+  const skin=material('#efbd91'),shirt=material(state.bodyColor||'#8069ed'),pants=material('#35466d'),dark=material('#242638');
+  function limb(w,h,d,m,x,y,z){
+    const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+    o.position.set(x,y,z);
+    o.castShadow=true;
+    avatar.add(o);
+    return o;
+  }
+  limb(.72,.72,.58,skin,0,2.35,0);
+  limb(.75,.12,.62,dark,0,2.73,0);
+  limb(.82,.88,.48,shirt,0,1.55,0);
+  const leftArm=limb(.23,.82,.25,skin,-.55,1.57,0);
+  const rightArm=limb(.23,.82,.25,skin,.55,1.57,0);
+  const leftLeg=limb(.29,.82,.34,pants,-.2,.7,0);
+  const rightLeg=limb(.29,.82,.34,pants,.2,.7,0);
+
+  const keys={};
+  let velocityY=0,onGround=true,crouching=false,walk=0;
+  const radius=.43;
+  let cameraYaw=0,cameraPitch=.22,cameraDistance=9.5;
+  let draggingCamera=false,lastPointerX=0,lastPointerY=0;
+  let previous=performance.now();
+
+  const keyDown=e=>{
+    if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
+    keys[e.code]=true;
+    if(e.code==='Space'&&onGround){velocityY=9.2;onGround=false}
+  };
+  const keyUp=e=>{keys[e.code]=false};
+  const clearKeys=()=>{Object.keys(keys).forEach(k=>keys[k]=false)};
+  window.addEventListener('keydown',keyDown);
+  window.addEventListener('keyup',keyUp);
+  window.addEventListener('blur',clearKeys);
+
+  const buttons=document.querySelectorAll('[data-move]');
+  const buttonHandlers=[];
+  buttons.forEach(b=>{
+    const code=b.dataset.move;
+    const down=e=>{
+      e.preventDefault();
+      keys[code]=true;
+      if(code==='Space'&&onGround){velocityY=9.2;onGround=false}
+    };
+    const up=e=>{e.preventDefault();keys[code]=false};
+    b.addEventListener('pointerdown',down);
+    b.addEventListener('pointerup',up);
+    b.addEventListener('pointerleave',up);
+    b.addEventListener('pointercancel',up);
+    buttonHandlers.push({b,down,up});
+  });
+
+  // Drag on the game view to orbit the camera. The wheel controls zoom.
+  const pointerDown=e=>{
+    if(e.button!==0)return;
+    draggingCamera=true;
+    lastPointerX=e.clientX;
+    lastPointerY=e.clientY;
+    canvas.setPointerCapture?.(e.pointerId);
+  };
+  const pointerMove=e=>{
+    if(!draggingCamera)return;
+    const dx=e.clientX-lastPointerX;
+    const dy=e.clientY-lastPointerY;
+    lastPointerX=e.clientX;
+    lastPointerY=e.clientY;
+    cameraYaw-=dx*.006;
+    cameraPitch=THREE.MathUtils.clamp(cameraPitch+dy*.004,-.15,.85);
+  };
+  const pointerUp=()=>{draggingCamera=false};
+  const wheel=e=>{
+    e.preventDefault();
+    cameraDistance=THREE.MathUtils.clamp(cameraDistance+e.deltaY*.012,4.5,17);
+  };
+  const contextMenu=e=>e.preventDefault();
+  canvas.addEventListener('pointerdown',pointerDown);
+  canvas.addEventListener('pointermove',pointerMove);
+  canvas.addEventListener('pointerup',pointerUp);
+  canvas.addEventListener('pointercancel',pointerUp);
+  canvas.addEventListener('wheel',wheel,{passive:false});
+  canvas.addEventListener('contextmenu',contextMenu);
+  canvas.style.touchAction='none';
+
+  // Resolve horizontal movement separately on each axis for reliable wall sliding.
+  function blockedAt(x,z){
+    for(const box of buildingColliders){
+      const closestX=THREE.MathUtils.clamp(x,box.minX,box.maxX);
+      const closestZ=THREE.MathUtils.clamp(z,box.minZ,box.maxZ);
+      if((x-closestX)**2+(z-closestZ)**2<radius*radius)return true;
+    }
+    for(const tree of treeColliders){
+      if(Math.hypot(x-tree.x,z-tree.z)<radius+tree.r)return true;
+    }
+    return false;
+  }
+
+  function moveWithCollision(dx,dz){
+    const nextX=THREE.MathUtils.clamp(avatar.position.x+dx,-49,49);
+    if(!blockedAt(nextX,avatar.position.z))avatar.position.x=nextX;
+    const nextZ=THREE.MathUtils.clamp(avatar.position.z+dz,-49,49);
+    if(!blockedAt(avatar.position.x,nextZ))avatar.position.z=nextZ;
+  }
+
+  const clock=()=>{
+    const now=performance.now();
+    const dt=Math.min((now-previous)/1000,.04);
+    previous=now;
+
+    const forward=keys.KeyW||keys.ArrowUp;
+    const back=keys.KeyS||keys.ArrowDown;
+    const left=keys.KeyA||keys.ArrowLeft;
+    const right=keys.KeyD||keys.ArrowRight;
+    const crouch=keys.KeyC||keys.ControlLeft||keys.ControlRight;
+    crouching=!!crouch;
+
+    const speed=crouching?3:7.2;
+    let dx=(right?1:0)-(left?1:0);
+    let dz=(back?1:0)-(forward?1:0);
+    const len=Math.hypot(dx,dz)||1;
+    dx/=len;
+    dz/=len;
+
+    // Movement direction follows the camera's horizontal facing direction.
+    const moveX=dx*Math.cos(cameraYaw)-dz*Math.sin(cameraYaw);
+    const moveZ=dx*Math.sin(cameraYaw)+dz*Math.cos(cameraYaw);
+    moveWithCollision(moveX*speed*dt,moveZ*speed*dt);
+
+    if(Math.abs(dx)+Math.abs(dz)>.01){
+      avatar.rotation.y=Math.atan2(moveX,moveZ);
+      walk+=dt*10;
+    }else walk=0;
+
+    const oldY=avatar.position.y;
+    velocityY-=22*dt;
+    avatar.position.y+=velocityY*dt;
+    let landed=false;
+
+    if(velocityY<=0){
+      for(const platform of platforms){
+        const top=platform.position.y+platform.geometry.parameters.height/2;
+        const px=platform.position.x,pz=platform.position.z;
+        const halfW=platform.geometry.parameters.width/2;
+        const halfD=platform.geometry.parameters.depth/2;
+        const overPlatform=
+          avatar.position.x+radius>px-halfW &&
+          avatar.position.x-radius<px+halfW &&
+          avatar.position.z+radius>pz-halfD &&
+          avatar.position.z-radius<pz+halfD;
+        if(overPlatform&&oldY>=top-.08&&avatar.position.y<=top){
+          avatar.position.y=top;
+          velocityY=0;
+          onGround=true;
+          landed=true;
+          break;
+        }
+      }
+    }
+    if(!landed&&avatar.position.y<=0){
+      avatar.position.y=0;
+      velocityY=0;
+      onGround=true;
+    }else if(!landed&&avatar.position.y>0){
+      onGround=false;
+    }
+
+    avatar.scale.y=THREE.MathUtils.lerp(avatar.scale.y,crouching?.68:1,Math.min(1,dt*12));
+    leftArm.rotation.x=Math.sin(walk)*.55;
+    rightArm.rotation.x=-Math.sin(walk)*.55;
+    leftLeg.rotation.x=-Math.sin(walk)*.48;
+    rightLeg.rotation.x=Math.sin(walk)*.48;
+
+    // Orbit camera around the player with smooth follow and adjustable distance.
+    const target=new THREE.Vector3(avatar.position.x,avatar.position.y+1.15,avatar.position.z);
+    const horizontalDistance=Math.cos(cameraPitch)*cameraDistance;
+    const desired=new THREE.Vector3(
+      avatar.position.x+Math.sin(cameraYaw)*horizontalDistance,
+      avatar.position.y+1.15+Math.sin(cameraPitch)*cameraDistance,
+      avatar.position.z+Math.cos(cameraYaw)*horizontalDistance
+    );
+    camera.position.lerp(desired,Math.min(1,dt*9));
+    camera.lookAt(target);
+    renderer.render(scene,camera);
+  };
+
+  renderer.setAnimationLoop(clock);
+  activeRenderers.push(renderer);
+
+  const resize=()=>{
+    if(!canvas.isConnected)return;
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h)return;
+    renderer.setSize(w,h,false);
+    camera.aspect=w/h;
+    camera.updateProjectionMatrix();
+  };
+  window.addEventListener('resize',resize);
+
+  // Remove every listener when leaving the Playground.
+  const originalDispose=renderer.dispose.bind(renderer);
+  renderer.dispose=()=>{
+    window.removeEventListener('keydown',keyDown);
+    window.removeEventListener('keyup',keyUp);
+    window.removeEventListener('blur',clearKeys);
+    window.removeEventListener('resize',resize);
+    canvas.removeEventListener('pointerdown',pointerDown);
+    canvas.removeEventListener('pointermove',pointerMove);
+    canvas.removeEventListener('pointerup',pointerUp);
+    canvas.removeEventListener('pointercancel',pointerUp);
+    canvas.removeEventListener('wheel',wheel);
+    canvas.removeEventListener('contextmenu',contextMenu);
+    buttonHandlers.forEach(({b,down,up})=>{
+      b.removeEventListener('pointerdown',down);
+      b.removeEventListener('pointerup',up);
+      b.removeEventListener('pointerleave',up);
+      b.removeEventListener('pointercancel',up);
+    });
+    originalDispose();
+  };
 }
 
 function friendRows(list){return list.map(f=>`<div class="friend"><div class="friend-avatar">${f.avatar}</div><div><div class="friend-name">${esc(f.name)}</div><div class="status ${f.status==='Offline'?'offline':''}">${f.status}</div></div><div style="flex:1"></div><button class="secondary" onclick="toast('Viewing ${esc(f.name)}’s profile (demo).')">View</button></div>`).join('')||'<div class="empty">No friends found.</div>'}
